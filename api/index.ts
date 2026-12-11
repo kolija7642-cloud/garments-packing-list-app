@@ -981,7 +981,7 @@ export function createApiApp(): express.Express {
     const validPhotoDataUrl =
       rawPhoto &&
       /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(rawPhoto) &&
-      rawPhoto.length <= 260_000
+      rawPhoto.length <= 1_500_000
         ? rawPhoto
         : undefined;
 

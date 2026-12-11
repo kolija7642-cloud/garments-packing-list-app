@@ -263,27 +263,8 @@ function computePacking2(rows: PackingTableRow[], sizes: string[]) {
   return { totalGw, totalNw, totalCtn, sizeTotals, totalQty };
 }
 
-const MAX_PHOTO_DIM = 800;
-const MAX_PHOTO_BYTES = 150 * 1024;
-
-function canvasToBlobAsync(
-  canvas: HTMLCanvasElement,
-  mimeType: string,
-  quality: number
-): Promise<Blob | null> {
-  return new Promise((resolve) => {
-    canvas.toBlob((blob) => resolve(blob), mimeType, quality);
-  });
-}
-
-function blobToDataUrl(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
-    reader.onerror = () => reject(new Error('Failed to encode compressed image'));
-    reader.readAsDataURL(blob);
-  });
-}
+const MAX_PHOTO_WIDTH = 1200;
+const PHOTO_JPEG_QUALITY = 0.7;
 
 async function decodeImageSource(file: File): Promise<{
   width: number;
@@ -324,70 +305,29 @@ async function decodeImageSource(file: File): Promise<{
   });
 }
 
-async function compressPhotoToWebp(file: File): Promise<string> {
+async function compressPhotoToJpeg(file: File): Promise<string> {
   const source = await decodeImageSource(file);
   try {
     let targetW = source.width;
     let targetH = source.height;
-    if (targetW > MAX_PHOTO_DIM || targetH > MAX_PHOTO_DIM) {
-      const scale = MAX_PHOTO_DIM / Math.max(targetW, targetH);
-      targetW = Math.max(1, Math.round(targetW * scale));
+    if (targetW > MAX_PHOTO_WIDTH) {
+      const scale = MAX_PHOTO_WIDTH / targetW;
+      targetW = MAX_PHOTO_WIDTH;
       targetH = Math.max(1, Math.round(targetH * scale));
     }
 
     const canvas = document.createElement('canvas');
-    const drawAt = (w: number, h: number): boolean => {
-      canvas.width = w;
-      canvas.height = h;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return false;
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(0, 0, w, h);
-      source.draw(ctx, w, h);
-      return true;
-    };
-
-    if (!drawAt(targetW, targetH)) {
+    canvas.width = targetW;
+    canvas.height = targetH;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
       throw new Error('Canvas unavailable for compression');
     }
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, targetW, targetH);
+    source.draw(ctx, targetW, targetH);
 
-    const qualities = [0.8, 0.68, 0.56, 0.44, 0.34, 0.25];
-    let bestBlob: Blob | null = null;
-
-    // First verify WebP support; fall back to JPEG only if browser lacks WebP encoding
-    const probeBlob = await canvasToBlobAsync(canvas, 'image/webp', 0.8);
-    const targetMime =
-      probeBlob && probeBlob.type === 'image/webp' ? 'image/webp' : 'image/jpeg';
-
-    if (probeBlob && probeBlob.type === targetMime && probeBlob.size < MAX_PHOTO_BYTES) {
-      return blobToDataUrl(probeBlob);
-    }
-    if (probeBlob && probeBlob.type === targetMime) {
-      bestBlob = probeBlob;
-    }
-
-    for (let dimRound = 0; dimRound < 4; dimRound++) {
-      if (dimRound > 0) {
-        targetW = Math.max(160, Math.round(targetW * 0.78));
-        targetH = Math.max(160, Math.round(targetH * 0.78));
-        if (!drawAt(targetW, targetH)) break;
-      }
-
-      for (const q of qualities) {
-        if (dimRound === 0 && targetMime === 'image/webp' && q === 0.8) continue;
-        const blob = await canvasToBlobAsync(canvas, targetMime, q);
-        if (!blob) continue;
-        bestBlob = blob;
-        if (blob.size < MAX_PHOTO_BYTES) {
-          return blobToDataUrl(blob);
-        }
-      }
-    }
-
-    if (bestBlob) {
-      return blobToDataUrl(bestBlob);
-    }
-    return canvas.toDataURL(targetMime, 0.4);
+    return canvas.toDataURL('image/jpeg', PHOTO_JPEG_QUALITY);
   } finally {
     source.cleanup();
   }
@@ -587,13 +527,13 @@ export default function PackingListPage({
 
     const seq = ++captureSeqRef.current;
 
-    // 2. Compress on device to max 800px, <150KB, WebP format
-    const compressionPromise = compressPhotoToWebp(file)
-      .then((webpDataUrl) => {
+    // 2. Fast single-pass client compression: max width 1200px, JPEG quality 0.7
+    const compressionPromise = compressPhotoToJpeg(file)
+      .then((jpegDataUrl) => {
         if (captureSeqRef.current === seq) {
           setSheet((prev) => ({
             ...prev,
-            photoDataUrl: webpDataUrl,
+            photoDataUrl: jpegDataUrl,
           }));
           setPreviewPhotoUrl(null);
           if (previewBlobUrlRef.current === instantUrl) {
@@ -602,7 +542,7 @@ export default function PackingListPage({
           }
           pendingCompressionRef.current = null;
         }
-        return webpDataUrl;
+        return jpegDataUrl;
       })
       .catch(() => {
         if (captureSeqRef.current === seq) {
@@ -742,13 +682,12 @@ export default function PackingListPage({
   const displayedPhoto = previewPhotoUrl || sheet.photoDataUrl || '';
 
   return (
-    <div className="min-h-screen bg-emerald-50 text-slate-900 pb-20">
-      {/* Hidden Camera Input */}
+    <div className="min-h-screen bg-emerald-50 text-slate-900 pb-8">
+      {/* Hidden Gallery / Files Image Input */}
       <input
         ref={cameraInputRef}
         type="file"
         accept="image/*"
-        capture="environment"
         className="hidden"
         onChange={handleCameraCapture}
       />
@@ -845,12 +784,12 @@ export default function PackingListPage({
               )}
             </button>
 
-            {/* 2. Camera Icon (Instant Camera Capture) */}
+            {/* 2. Camera / Upload Icon (Gallery / Files Picker) */}
             <button
               type="button"
               onClick={() => cameraInputRef.current?.click()}
               className="min-w-[38px] min-h-[38px] flex items-center justify-center bg-green-800 hover:bg-green-900 border border-green-500 rounded-lg"
-              title="Take Photo"
+              title="Upload Photo"
             >
               <Camera className="w-4 h-4" />
             </button>
@@ -898,7 +837,7 @@ export default function PackingListPage({
       )}
 
       {toast && (
-        <div className="no-print fixed bottom-20 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white px-4 py-2.5 rounded-lg text-xs font-bold shadow-lg flex items-center gap-2">
+        <div className="no-print fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white px-4 py-2.5 rounded-lg text-xs font-bold shadow-lg flex items-center gap-2">
           <Check className="w-4 h-4 text-emerald-400" />
           {toast}
         </div>
@@ -1505,21 +1444,6 @@ export default function PackingListPage({
               </div>
             )}
           </div>
-        </div>
-      </div>
-
-      {/* Bottom Orange SAVE Button */}
-      <div className="no-print fixed bottom-0 left-0 right-0 z-30 bg-white/95 border-t-2 border-slate-300 px-3 py-2.5 shadow-lg">
-        <div className="max-w-3xl mx-auto">
-          <button
-            type="button"
-            onClick={handleSave}
-            disabled={saving}
-            className="w-full min-h-[48px] bg-[#EA580C] hover:bg-orange-700 disabled:opacity-60 text-white text-sm sm:text-base font-extrabold rounded-xl shadow-md flex items-center justify-center gap-2 transition-colors"
-          >
-            <Save className="w-5 h-5" />
-            {saving ? 'SAVING PACKING LIST...' : 'SAVE PACKING LIST'}
-          </button>
         </div>
       </div>
 

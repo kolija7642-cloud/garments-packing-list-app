@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1848B7"/>
+      <stop offset="100%" stop-color="#163FA8"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="96" fill="url(#bg)"/>
+  <!-- Open Packing Carton Box -->
+  <polygon points="168,162 256,126 344,162 256,198" fill="#8C5828" stroke="#0F2147" stroke-width="10" stroke-linejoin="round"/>
+  <polygon points="168,162 114,132 210,96 256,126" fill="#DDA15E" stroke="#0F2147" stroke-width="10" stroke-linejoin="round"/>
+  <polygon points="344,162 398,132 302,96 256,126" fill="#DDA15E" stroke="#0F2147" stroke-width="10" stroke-linejoin="round"/>
+  <polygon points="168,162 168,284 256,320 256,198" fill="#BC7D41" stroke="#0F2147" stroke-width="10" stroke-linejoin="round"/>
+  <polygon points="344,162 344,284 256,320 256,198" fill="#A66931" stroke="#0F2147" stroke-width="10" stroke-linejoin="round"/>
+  <polygon points="168,162 256,198 220,236 122,196" fill="#E3AD6F" stroke="#0F2147" stroke-width="10" stroke-linejoin="round"/>
+  <polygon points="344,162 256,198 292,236 390,196" fill="#E3AD6F" stroke="#0F2147" stroke-width="10" stroke-linejoin="round"/>
+  <!-- Packing Checklist Clipboard -->
+  <rect x="292" y="182" width="104" height="128" rx="14" fill="#FFFFFF" stroke="#0F2147" stroke-width="10"/>
+  <rect x="322" y="170" width="44" height="22" rx="8" fill="#CBD5E1" stroke="#0F2147" stroke-width="8"/>
+  <line x1="316" y1="222" x2="368" y2="222" stroke="#0F2147" stroke-width="8" stroke-linecap="round"/>
+  <line x1="316" y1="248" x2="356" y2="248" stroke="#0F2147" stroke-width="8" stroke-linecap="round"/>
+  <circle cx="388" cy="270" r="28" fill="#22C55E" stroke="#0F2147" stroke-width="9"/>
+  <path d="M376 270 l8 8 l16 -16" fill="none" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Folded Garment Shirt -->
+  <path d="M174 300 L254 244 L334 294 L254 352 Z" fill="#FFFFFF" stroke="#0F2147" stroke-width="10" stroke-linejoin="round"/>
+  <path d="M226 264 L254 240 L282 260 L254 282 Z" fill="#E2E8F0" stroke="#0F2147" stroke-width="9" stroke-linejoin="round"/>
+  <!-- Bottom Ribbon -->
+  <rect x="56" y="380" width="400" height="58" rx="10" fill="#0A1E4D"/>
+  <text x="256" y="418" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="31" font-weight="800" fill="#FFFFFF">garments packing list</text>
+</svg>

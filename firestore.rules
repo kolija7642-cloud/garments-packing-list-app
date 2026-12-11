@@ -1,0 +1,575 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isVerifiedUser() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        ('email' in request.auth.token &&
+          request.auth.token.email is string &&
+          request.auth.token.email.lower() == 'kolija7642@gmail.com') ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidPackingListRecord(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'fileName',
+          'style',
+          'po',
+          'buyer',
+          'order',
+          'shipQty',
+          'color',
+          'rowCount',
+          'sizes',
+          'sizeQtyValues',
+          'sizeCtnValues',
+          'columns',
+          'rows',
+          'totalRow',
+          'totalDashRow',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'fileName',
+          'style',
+          'po',
+          'buyer',
+          'order',
+          'shipQty',
+          'color',
+          'rowCount',
+          'sizes',
+          'sizeQtyValues',
+          'sizeCtnValues',
+          'columns',
+          'rows',
+          'totalRow',
+          'totalDashRow',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 200
+        && data.style is string && data.style.size() <= 100
+        && data.po is string && data.po.size() <= 100
+        && data.buyer is string && data.buyer.size() <= 120
+        && data.order is string && data.order.size() <= 100
+        && data.shipQty is string && data.shipQty.size() <= 60
+        && data.color is string && data.color.size() <= 120
+        && data.rowCount is int && data.rowCount >= 1 && data.rowCount <= 50
+        && data.sizes is list && data.sizes.size() >= 1 && data.sizes.size() <= 15 && data.sizes[0] is string
+        && data.sizeQtyValues is list && data.sizeQtyValues.size() <= 15 && (data.sizeQtyValues.size() == 0 || data.sizeQtyValues[0] is string)
+        && data.sizeCtnValues is list && data.sizeCtnValues.size() <= 15 && (data.sizeCtnValues.size() == 0 || data.sizeCtnValues[0] is string)
+        && data.columns is list && data.columns.size() >= 2 && data.columns.size() <= 20 && data.columns[0] is map
+        && data.rows is list && data.rows.size() >= 1 && data.rows.size() <= 50 && data.rows[0] is map
+        && data.totalRow is map
+        && data.totalDashRow is map
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPackingListDraft(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'activeRecordId',
+          'zoom',
+          'style',
+          'po',
+          'buyer',
+          'order',
+          'shipQty',
+          'color',
+          'rowCount',
+          'sizes',
+          'sizeQtyValues',
+          'sizeCtnValues',
+          'columns',
+          'rows',
+          'totalRow',
+          'totalDashRow',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'activeRecordId',
+          'zoom',
+          'style',
+          'po',
+          'buyer',
+          'order',
+          'shipQty',
+          'color',
+          'rowCount',
+          'sizes',
+          'sizeQtyValues',
+          'sizeCtnValues',
+          'columns',
+          'rows',
+          'totalRow',
+          'totalDashRow',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && data.activeRecordId is string && data.activeRecordId.size() <= 128
+        && data.zoom is int && data.zoom >= 50 && data.zoom <= 300
+        && data.style is string && data.style.size() <= 100
+        && data.po is string && data.po.size() <= 100
+        && data.buyer is string && data.buyer.size() <= 120
+        && data.order is string && data.order.size() <= 100
+        && data.shipQty is string && data.shipQty.size() <= 60
+        && data.color is string && data.color.size() <= 120
+        && data.rowCount is int && data.rowCount >= 1 && data.rowCount <= 50
+        && data.sizes is list && data.sizes.size() >= 1 && data.sizes.size() <= 15 && data.sizes[0] is string
+        && data.sizeQtyValues is list && data.sizeQtyValues.size() <= 15 && (data.sizeQtyValues.size() == 0 || data.sizeQtyValues[0] is string)
+        && data.sizeCtnValues is list && data.sizeCtnValues.size() <= 15 && (data.sizeCtnValues.size() == 0 || data.sizeCtnValues[0] is string)
+        && data.columns is list && data.columns.size() >= 2 && data.columns.size() <= 20 && data.columns[0] is map
+        && data.rows is list && data.rows.size() >= 1 && data.rows.size() <= 50 && data.rows[0] is map
+        && data.totalRow is map
+        && data.totalDashRow is map
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'email',
+          'displayName',
+          'referCode',
+          'referredByCode',
+          'referredByUid',
+          'referralCount',
+          'referralBonusDays',
+          'trialDays',
+          'baseExpiresAt',
+          'lifetimeFree',
+          'isBlocked',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'email',
+          'displayName',
+          'referCode',
+          'referredByCode',
+          'referredByUid',
+          'referralCount',
+          'referralBonusDays',
+          'trialDays',
+          'baseExpiresAt',
+          'lifetimeFree',
+          'isBlocked',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid is string
+        && data.uid == userId
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() <= 160
+        && data.displayName is string && data.displayName.size() <= 120
+        && data.referCode is string && data.referCode.size() >= 6 && data.referCode.size() <= 16 && data.referCode.matches('^[A-Z0-9]+$')
+        && data.referredByCode is string && data.referredByCode.size() <= 16
+        && data.referredByUid is string && data.referredByUid.size() <= 128
+        && data.referralCount is int && data.referralCount >= 0 && data.referralCount <= 100000
+        && data.referralBonusDays is int && data.referralBonusDays >= 0 && data.referralBonusDays <= 1000000
+        && data.trialDays is int && data.trialDays >= 0 && data.trialDays <= 365
+        && data.baseExpiresAt is timestamp
+        && data.lifetimeFree is bool
+        && data.isBlocked is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReferCodeDoc(data, codeId) {
+      return data.keys().hasAll(['referCode', 'ownerUid', 'createdAt'])
+        && data.keys().hasOnly(['referCode', 'ownerUid', 'createdAt'])
+        && data.referCode is string
+        && data.referCode == codeId
+        && data.referCode.size() >= 6 && data.referCode.size() <= 16
+        && data.referCode.matches('^[A-Z0-9]+$')
+        && data.ownerUid is string
+        && isValidId(data.ownerUid)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidReferralClaim(data, newUserId) {
+      return data.keys().hasAll(['newUserUid', 'referrerUid', 'referCode', 'bonusDays', 'createdAt'])
+        && data.keys().hasOnly(['newUserUid', 'referrerUid', 'referCode', 'bonusDays', 'createdAt'])
+        && data.newUserUid is string
+        && data.newUserUid == newUserId
+        && isValidId(data.newUserUid)
+        && data.referrerUid is string
+        && isValidId(data.referrerUid)
+        && data.referCode is string
+        && data.referCode.size() >= 6 && data.referCode.size() <= 16
+        && data.referCode.matches('^[A-Z0-9]+$')
+        && data.bonusDays is int
+        && data.bonusDays == 7
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPaymentRequest(data) {
+      return data.keys().hasAll([
+          'userId',
+          'userEmail',
+          'userName',
+          'packageType',
+          'durationDays',
+          'amountTk',
+          'method',
+          'receiverNumber',
+          'senderNumber',
+          'trxId',
+          'status',
+          'adminNote',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'userEmail',
+          'userName',
+          'packageType',
+          'durationDays',
+          'amountTk',
+          'method',
+          'receiverNumber',
+          'senderNumber',
+          'trxId',
+          'status',
+          'adminNote',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.userId is string
+        && isValidId(data.userId)
+        && data.userEmail is string && data.userEmail.size() <= 160
+        && data.userName is string && data.userName.size() <= 120
+        && data.packageType in ['1m', '3m']
+        && data.durationDays is int && (data.durationDays == 30 || data.durationDays == 90)
+        && data.amountTk is int && data.amountTk >= 0 && data.amountTk <= 100000
+        && data.method in ['bkash', 'nagad']
+        && data.receiverNumber is string && data.receiverNumber.size() >= 1 && data.receiverNumber.size() <= 30
+        && data.senderNumber is string && data.senderNumber.size() <= 30
+        && data.trxId is string && data.trxId.size() >= 4 && data.trxId.size() <= 60
+        && data.status in ['pending', 'approved', 'rejected']
+        && data.adminNote is string && data.adminNote.size() <= 200
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAppSettings(data) {
+      return data.keys().hasAll([
+          'bkashNumber',
+          'nagadNumber',
+          'price1Month',
+          'price3Months',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'bkashNumber',
+          'nagadNumber',
+          'price1Month',
+          'price3Months',
+          'updatedAt'
+        ])
+        && data.bkashNumber is string && data.bkashNumber.size() >= 1 && data.bkashNumber.size() <= 30
+        && data.nagadNumber is string && data.nagadNumber.size() >= 1 && data.nagadNumber.size() <= 30
+        && data.price1Month is int && data.price1Month >= 0 && data.price1Month <= 100000
+        && data.price3Months is int && data.price3Months >= 0 && data.price3Months <= 100000
+        && data.updatedAt is timestamp;
+    }
+
+    match /packingLists/{recordId} {
+      allow get: if isVerifiedUser()
+        && isValidId(recordId)
+        && (existing().ownerId == request.auth.uid || isAdmin());
+
+      allow list: if isVerifiedUser()
+        && (existing().ownerId == request.auth.uid || isAdmin());
+
+      allow create: if isVerifiedUser()
+        && isValidId(recordId)
+        && isValidPackingListRecord(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(recordId)
+        && (existing().ownerId == request.auth.uid || isAdmin())
+        && isValidPackingListRecord(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'fileName',
+          'style',
+          'po',
+          'buyer',
+          'order',
+          'shipQty',
+          'color',
+          'rowCount',
+          'sizes',
+          'sizeQtyValues',
+          'sizeCtnValues',
+          'columns',
+          'rows',
+          'totalRow',
+          'totalDashRow',
+          'updatedAt'
+        ]);
+
+      allow delete: if isVerifiedUser()
+        && isValidId(recordId)
+        && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    match /users/{userId} {
+      allow get: if isVerifiedUser()
+        && isValidId(userId)
+        && (request.auth.uid == userId || isAdmin());
+
+      allow list: if isAdmin();
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming(), userId)
+        && incoming().referredByCode == ''
+        && incoming().referredByUid == ''
+        && incoming().referralCount == 0
+        && incoming().referralBonusDays == 0
+        && incoming().trialDays == 30
+        && incoming().lifetimeFree == false
+        && incoming().isBlocked == false
+        && incoming().baseExpiresAt == request.time
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().referCode == existing().referCode
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'lifetimeFree',
+              'isBlocked',
+              'trialDays',
+              'baseExpiresAt',
+              'referralCount',
+              'referralBonusDays',
+              'updatedAt'
+            ]))
+          ||
+          (request.auth.uid == userId
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName',
+              'email',
+              'updatedAt'
+            ]))
+          ||
+          (request.auth.uid == userId
+            && existing().referredByUid == ''
+            && incoming().referredByUid != ''
+            && incoming().referredByUid != userId
+            && incoming().referredByCode != ''
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'referredByUid',
+              'referredByCode',
+              'updatedAt'
+            ])
+            && !exists(/databases/$(database)/documents/referrals/$(userId))
+            && existsAfter(/databases/$(database)/documents/referrals/$(userId))
+            && getAfter(/databases/$(database)/documents/referrals/$(userId)).data.referrerUid == incoming().referredByUid)
+          ||
+          (request.auth.uid != userId
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'referralCount',
+              'referralBonusDays',
+              'updatedAt'
+            ])
+            && incoming().referralCount == existing().referralCount + 1
+            && incoming().referralBonusDays == existing().referralBonusDays + 7
+            && !exists(/databases/$(database)/documents/referrals/$(request.auth.uid))
+            && existsAfter(/databases/$(database)/documents/referrals/$(request.auth.uid))
+            && getAfter(/databases/$(database)/documents/referrals/$(request.auth.uid)).data.referrerUid == userId)
+        );
+
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    match /users/{userId}/drafts/{draftId} {
+      allow get: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidId(draftId)
+        && request.auth.uid == userId;
+
+      allow list: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidId(draftId)
+        && request.auth.uid == userId
+        && isValidPackingListDraft(incoming(), userId)
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidId(draftId)
+        && request.auth.uid == userId
+        && existing().ownerId == request.auth.uid
+        && isValidPackingListDraft(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'activeRecordId',
+          'zoom',
+          'style',
+          'po',
+          'buyer',
+          'order',
+          'shipQty',
+          'color',
+          'rowCount',
+          'sizes',
+          'sizeQtyValues',
+          'sizeCtnValues',
+          'columns',
+          'rows',
+          'totalRow',
+          'totalDashRow',
+          'updatedAt'
+        ]);
+
+      allow delete: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidId(draftId)
+        && request.auth.uid == userId
+        && existing().ownerId == request.auth.uid;
+    }
+
+    match /referCodes/{referCode} {
+      allow get: if isVerifiedUser() && isValidId(referCode);
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(referCode)
+        && isValidReferCodeDoc(incoming(), referCode)
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if isAdmin() && isValidId(referCode);
+    }
+
+    match /referrals/{newUserUid} {
+      allow get: if isVerifiedUser()
+        && isValidId(newUserUid)
+        && (request.auth.uid == newUserUid || existing().referrerUid == request.auth.uid || isAdmin());
+
+      allow list: if isVerifiedUser()
+        && (existing().referrerUid == request.auth.uid || isAdmin());
+
+      allow create: if isVerifiedUser()
+        && isValidId(newUserUid)
+        && request.auth.uid == newUserUid
+        && isValidReferralClaim(incoming(), newUserUid)
+        && incoming().referrerUid != request.auth.uid
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/referCodes/$(incoming().referCode))
+        && get(/databases/$(database)/documents/referCodes/$(incoming().referCode)).data.ownerUid == incoming().referrerUid
+        && exists(/databases/$(database)/documents/users/$(newUserUid))
+        && get(/databases/$(database)/documents/users/$(newUserUid)).data.referredByUid == ''
+        && getAfter(/databases/$(database)/documents/users/$(newUserUid)).data.referredByUid == incoming().referrerUid
+        && exists(/databases/$(database)/documents/users/$(incoming().referrerUid))
+        && getAfter(/databases/$(database)/documents/users/$(incoming().referrerUid)).data.referralBonusDays
+          == get(/databases/$(database)/documents/users/$(incoming().referrerUid)).data.referralBonusDays + 7;
+
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(newUserUid);
+    }
+
+    match /paymentRequests/{requestId} {
+      allow get: if isVerifiedUser()
+        && isValidId(requestId)
+        && (existing().userId == request.auth.uid || isAdmin());
+
+      allow list: if isVerifiedUser()
+        && (existing().userId == request.auth.uid || isAdmin());
+
+      allow create: if isVerifiedUser()
+        && isValidId(requestId)
+        && isValidPaymentRequest(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().adminNote == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(requestId)
+        && existing().status == 'pending'
+        && isValidPaymentRequest(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status',
+          'adminNote',
+          'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(requestId);
+    }
+
+    match /appSettings/{settingId} {
+      allow get: if isVerifiedUser() && settingId == 'config';
+      allow list: if false;
+      allow create, update: if isAdmin()
+        && settingId == 'config'
+        && isValidAppSettings(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /admins/{adminId} {
+      allow get: if isVerifiedUser() && isValidId(adminId) && (request.auth.uid == adminId || isAdmin());
+      allow list, write: if false;
+    }
+  }
+}

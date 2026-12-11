@@ -1,0 +1,6 @@
+{
+  "name": "A4 Packing List",
+  "description": "Clean printable A4 packing list form for garment shipments and handwriting.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

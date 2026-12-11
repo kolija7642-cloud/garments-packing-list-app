@@ -1,0 +1,97 @@
+@import "tailwindcss";
+
+@layer base {
+  html,
+  body {
+    touch-action: pan-x pan-y pinch-zoom;
+  }
+
+  body {
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: #e0f2fe;
+    color: #0f172a;
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+.font-mono-tabular {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.a4-sheet {
+  width: 210mm;
+  min-height: 297mm;
+  background-color: #ffffff;
+  color: #000000;
+  padding: 9mm 10mm;
+  box-sizing: border-box;
+  touch-action: pan-x pan-y pinch-zoom;
+}
+
+.ruler-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.ruler-table th,
+.ruler-table td {
+  border: 1px solid #000000;
+  box-sizing: border-box;
+}
+
+.print-item-block {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+@page {
+  size: A4 portrait;
+  margin: 6mm 0;
+}
+
+@media print {
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    color-adjust: exact !important;
+  }
+
+  html,
+  body {
+    width: 210mm;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-container {
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+    display: block !important;
+    overflow: visible !important;
+  }
+
+  .zoom-wrapper {
+    width: auto !important;
+    height: auto !important;
+    margin: 0 !important;
+  }
+
+  .a4-sheet {
+    width: 210mm !important;
+    min-height: auto !important;
+    margin: 0 !important;
+    padding: 6mm 10mm !important;
+    transform: none !important;
+    box-shadow: none !important;
+    border: none !important;
+  }
+}
+

@@ -1,0 +1,492 @@
+{
+  "entities": {
+    "PackingListRecord": {
+      "title": "PackingListRecord",
+      "description": "A saved garment packing list stored permanently in user history.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "fileName": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Display filename formatted from Style Number and PO Number."
+        },
+        "style": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "po": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "buyer": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "order": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "shipQty": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "color": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "rowCount": {
+          "type": "integer"
+        },
+        "sizes": {
+          "type": "array",
+          "description": "Dynamic size column labels (max 15)."
+        },
+        "sizeQtyValues": {
+          "type": "array",
+          "description": "Summary QTY values matching sizes (max 15)."
+        },
+        "sizeCtnValues": {
+          "type": "array",
+          "description": "Summary CTN values matching sizes (max 15)."
+        },
+        "columns": {
+          "type": "array",
+          "description": "Ordered column definitions (max 20)."
+        },
+        "rows": {
+          "type": "array",
+          "description": "Packing list row maps (max 50)."
+        },
+        "totalRow": {
+          "type": "object",
+          "description": "Totals row values mapped by column ID."
+        },
+        "totalDashRow": {
+          "type": "object",
+          "description": "Secondary total row values mapped by column ID."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "fileName",
+        "style",
+        "po",
+        "buyer",
+        "order",
+        "shipQty",
+        "color",
+        "rowCount",
+        "sizes",
+        "sizeQtyValues",
+        "sizeCtnValues",
+        "columns",
+        "rows",
+        "totalRow",
+        "totalDashRow",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PackingListDraft": {
+      "title": "PackingListDraft",
+      "description": "Auto-saved in-progress packing list workspace for a user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "activeRecordId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "zoom": {
+          "type": "integer"
+        },
+        "style": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "po": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "buyer": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "order": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "shipQty": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "color": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "rowCount": {
+          "type": "integer"
+        },
+        "sizes": {
+          "type": "array"
+        },
+        "sizeQtyValues": {
+          "type": "array"
+        },
+        "sizeCtnValues": {
+          "type": "array"
+        },
+        "columns": {
+          "type": "array"
+        },
+        "rows": {
+          "type": "array"
+        },
+        "totalRow": {
+          "type": "object"
+        },
+        "totalDashRow": {
+          "type": "object"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "activeRecordId",
+        "zoom",
+        "style",
+        "po",
+        "buyer",
+        "order",
+        "shipQty",
+        "color",
+        "rowCount",
+        "sizes",
+        "sizeQtyValues",
+        "sizeCtnValues",
+        "columns",
+        "rows",
+        "totalRow",
+        "totalDashRow",
+        "updatedAt"
+      ]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Registered Google user profile with 1-month free trial, expiry, lifetime free flag, block status, and referral tracking.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "referCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 16,
+          "pattern": "^[A-Z0-9]+$"
+        },
+        "referredByCode": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "referredByUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "referralCount": {
+          "type": "integer"
+        },
+        "referralBonusDays": {
+          "type": "integer"
+        },
+        "trialDays": {
+          "type": "integer"
+        },
+        "baseExpiresAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "lifetimeFree": {
+          "type": "boolean"
+        },
+        "isBlocked": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "referCode",
+        "referredByCode",
+        "referredByUid",
+        "referralCount",
+        "referralBonusDays",
+        "trialDays",
+        "baseExpiresAt",
+        "lifetimeFree",
+        "isBlocked",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ReferCodeIndex": {
+      "title": "ReferCodeIndex",
+      "description": "Public non-PII lookup mapping a referral code to the owning user UID.",
+      "type": "object",
+      "properties": {
+        "referCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 16,
+          "pattern": "^[A-Z0-9]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "referCode",
+        "ownerUid",
+        "createdAt"
+      ]
+    },
+    "ReferralClaim": {
+      "title": "ReferralClaim",
+      "description": "Immutable once-per-new-user referral claim crediting +7 days only to the referrer.",
+      "type": "object",
+      "properties": {
+        "newUserUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "referrerUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "referCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 16,
+          "pattern": "^[A-Z0-9]+$"
+        },
+        "bonusDays": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "newUserUid",
+        "referrerUid",
+        "referCode",
+        "bonusDays",
+        "createdAt"
+      ]
+    },
+    "PaymentRequest": {
+      "title": "PaymentRequest",
+      "description": "User Send Money TrxID submission for 1-month or 3-month subscription approval.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userEmail": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "userName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "packageType": {
+          "type": "string",
+          "enum": ["1m", "3m"]
+        },
+        "durationDays": {
+          "type": "integer"
+        },
+        "amountTk": {
+          "type": "integer"
+        },
+        "method": {
+          "type": "string",
+          "enum": ["bkash", "nagad"]
+        },
+        "receiverNumber": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "senderNumber": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "trxId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 60
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected"]
+        },
+        "adminNote": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "userEmail",
+        "userName",
+        "packageType",
+        "durationDays",
+        "amountTk",
+        "method",
+        "receiverNumber",
+        "senderNumber",
+        "trxId",
+        "status",
+        "adminNote",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AppSettings": {
+      "title": "AppSettings",
+      "description": "Admin-controlled Send Money numbers and subscription package prices.",
+      "type": "object",
+      "properties": {
+        "bkashNumber": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "nagadNumber": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "price1Month": {
+          "type": "integer"
+        },
+        "price3Months": {
+          "type": "integer"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "bkashNumber",
+        "nagadNumber",
+        "price1Month",
+        "price3Months",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/packingLists/{recordId}": {
+      "schema": {
+        "$ref": "#/entities/PackingListRecord"
+      },
+      "description": "Saved packing list history documents owned by individual users."
+    },
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "User accounts with subscription expiry, free trial, lifetimeFree, block state, and referral counters."
+    },
+    "/users/{userId}/drafts/{draftId}": {
+      "schema": {
+        "$ref": "#/entities/PackingListDraft"
+      },
+      "description": "Auto-saved current working packing list draft per user."
+    },
+    "/referCodes/{referCode}": {
+      "schema": {
+        "$ref": "#/entities/ReferCodeIndex"
+      },
+      "description": "Non-PII lookup index from referral code to owner UID."
+    },
+    "/referrals/{newUserUid}": {
+      "schema": {
+        "$ref": "#/entities/ReferralClaim"
+      },
+      "description": "Immutable referral claim records granting +7 days solely to referrer."
+    },
+    "/paymentRequests/{requestId}": {
+      "schema": {
+        "$ref": "#/entities/PaymentRequest"
+      },
+      "description": "Send Money TrxID payment requests awaiting or processed by admin."
+    },
+    "/appSettings/{settingId}": {
+      "schema": {
+        "$ref": "#/entities/AppSettings"
+      },
+      "description": "Global payment numbers (bKash/Nagad Send Money) and package pricing."
+    }
+  }
+}

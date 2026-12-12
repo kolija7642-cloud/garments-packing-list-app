@@ -14,9 +14,12 @@ async function apiRequest<T>(
     method?: string;
     token?: string | null;
     body?: unknown;
+    signal?: AbortSignal;
   } = {}
 ): Promise<T> {
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = {
+    'X-Requested-With': 'fetch',
+  };
   if (options.body !== undefined) {
     headers['Content-Type'] = 'application/json';
   }
@@ -28,6 +31,7 @@ async function apiRequest<T>(
     method: options.method || 'GET',
     headers,
     credentials: 'same-origin',
+    signal: options.signal,
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
   });
 
@@ -158,6 +162,46 @@ export function apiDeletePackingList(
   return apiRequest(`/api/packing-lists/${encodeURIComponent(id)}`, {
     method: 'DELETE',
     token,
+  });
+}
+
+export interface ParsedPackingPhotoResponse {
+  header?: {
+    buyer?: string;
+    style?: string;
+    po?: string;
+    order?: string;
+    shipQty?: string;
+    color?: string;
+    date?: string;
+    ctnNo?: string;
+  };
+  sizes?: string[];
+  rows?: Array<{
+    color?: string;
+    gw?: string;
+    nw?: string;
+    ctnNo?: string;
+    ctn?: string;
+    sizeQuantities?: string[];
+    total?: string;
+  }>;
+  unclearFields?: string[];
+}
+
+export function apiParsePackingList(
+  token: string | null,
+  payload: {
+    files: Array<{ name: string; mimeType: string; base64Data: string }>;
+    targetSizes: string[];
+  },
+  signal?: AbortSignal
+): Promise<ParsedPackingPhotoResponse> {
+  return apiRequest<ParsedPackingPhotoResponse>('/api/parse-packing-list', {
+    method: 'POST',
+    token,
+    body: payload,
+    signal,
   });
 }
 

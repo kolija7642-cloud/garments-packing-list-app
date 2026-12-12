@@ -56,6 +56,7 @@ export interface StoreItemTemplate {
 
 export interface UserTemplateSettings {
   sizes: string[];
+  sizeMapping?: Record<string, string>;
   storeItems: StoreItemTemplate[];
   updatedAtMs: number;
 }
@@ -189,6 +190,7 @@ export interface SavedPackingRecord {
   fileName: string;
   header: PackingHeaderData;
   sizes: string[];
+  p1Sizes?: string[];
   labels: PackingListLabels;
   rows1: PackingTableRow[];
   rows2: PackingTableRow[];

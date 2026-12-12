@@ -66,6 +66,7 @@ interface StoreItemTemplate {
 
 interface UserTemplateSettings {
   sizes: string[];
+  sizeMapping?: Record<string, string>;
   storeItems: StoreItemTemplate[];
   updatedAtMs: number;
 }
@@ -177,6 +178,7 @@ interface SavedPackingRecord {
   fileName: string;
   header: PackingHeaderData;
   sizes: string[];
+  p1Sizes?: string[];
   labels: PackingListLabels;
   rows1: PackingTableRow[];
   rows2: PackingTableRow[];
@@ -259,7 +261,7 @@ function isUserRecordActive(user: FactoryUser | null, nowMs = Date.now()): boole
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const TRIAL_DAYS = 7;
-const SESSION_TTL_MS = 30 * DAY_MS;
+const SESSION_TTL_MS = 365 * DAY_MS;
 
 function resolveWritableDataDir(): string {
   const candidates = [
@@ -294,6 +296,7 @@ interface StoredUserRecord extends FactoryUser {
 interface FactoryDatabase {
   sessionSecret: string;
   adminPasswordHash: string | null;
+  revokedTokens: Record<string, number>;
   config: PackagePricingConfig;
   users: Record<string, StoredUserRecord>;
   userSettings: Record<string, UserTemplateSettings>;
@@ -306,6 +309,7 @@ function createInitialDatabase(): FactoryDatabase {
   return {
     sessionSecret: crypto.randomBytes(32).toString('hex'),
     adminPasswordHash: null,
+    revokedTokens: {},
     config: { ...DEFAULT_PACKAGE_PRICING },
     users: {},
     userSettings: {},
@@ -328,6 +332,15 @@ function loadDatabase(): FactoryDatabase {
     const raw = fs.readFileSync(DB_FILE_PATH, 'utf8');
     const parsed = JSON.parse(raw) as Partial<FactoryDatabase>;
     const fresh = createInitialDatabase();
+    const now = Date.now();
+    const revokedTokens: Record<string, number> = {};
+    if (parsed.revokedTokens && typeof parsed.revokedTokens === 'object') {
+      for (const [jti, exp] of Object.entries(parsed.revokedTokens)) {
+        if (typeof exp === 'number' && exp > now) {
+          revokedTokens[jti] = exp;
+        }
+      }
+    }
     return {
       sessionSecret:
         typeof parsed.sessionSecret === 'string' && parsed.sessionSecret.length >= 16
@@ -337,6 +350,7 @@ function loadDatabase(): FactoryDatabase {
         typeof parsed.adminPasswordHash === 'string' && parsed.adminPasswordHash.includes(':')
           ? parsed.adminPasswordHash
           : null,
+      revokedTokens,
       config: {
         ...DEFAULT_PACKAGE_PRICING,
         ...(parsed.config ?? {}),
@@ -441,10 +455,15 @@ interface TokenPayload {
   role: 'user' | 'admin';
   sub: string;
   exp: number;
+  jti?: string;
 }
 
-function signToken(payload: TokenPayload): string {
-  const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+function signToken(payload: Omit<TokenPayload, 'jti'>): string {
+  const fullPayload: TokenPayload = {
+    ...payload,
+    jti: crypto.randomUUID(),
+  };
+  const encoded = Buffer.from(JSON.stringify(fullPayload), 'utf8').toString('base64url');
   const sig = crypto
     .createHmac('sha256', getSigningSecret())
     .update(encoded)
@@ -473,10 +492,26 @@ function verifyToken(token: string | undefined | null): TokenPayload | null {
     if (!decoded || typeof decoded.exp !== 'number' || decoded.exp < Date.now()) {
       return null;
     }
+    if (decoded.jti && db.revokedTokens[decoded.jti]) {
+      return null;
+    }
     return decoded;
   } catch {
     return null;
   }
+}
+
+function revokeToken(token: string | undefined | null): void {
+  const payload = verifyToken(token);
+  if (!payload?.jti) return;
+  const now = Date.now();
+  for (const [jti, exp] of Object.entries(db.revokedTokens)) {
+    if (exp <= now) {
+      delete db.revokedTokens[jti];
+    }
+  }
+  db.revokedTokens[payload.jti] = payload.exp;
+  saveDatabase(db);
 }
 
 function parseCookies(req: Request): Record<string, string> {
@@ -498,14 +533,41 @@ function parseCookies(req: Request): Record<string, string> {
   return out;
 }
 
-function extractRequestToken(req: Request, cookieName: string): string | null {
+function extractRequestToken(
+  req: Request,
+  cookieName: string
+): { token: string | null; viaCookie: boolean } {
   const auth = req.headers.authorization;
   if (auth && auth.startsWith('Bearer ')) {
     const bearer = auth.slice(7).trim();
-    if (bearer) return bearer;
+    if (bearer) return { token: bearer, viaCookie: false };
   }
   const cookies = parseCookies(req);
-  return cookies[cookieName] ?? null;
+  const cookieToken = cookies[cookieName] ?? null;
+  return { token: cookieToken, viaCookie: Boolean(cookieToken) };
+}
+
+function isCookieMutationAllowed(req: Request): boolean {
+  const method = req.method.toUpperCase();
+  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') {
+    return true;
+  }
+  if (req.headers['x-requested-with'] === 'fetch') {
+    return true;
+  }
+  const origin = req.headers.origin;
+  const host = (req.headers['x-forwarded-host'] || req.headers.host || '')
+    .toString()
+    .split(',')[0]
+    .trim();
+  if (origin && host) {
+    try {
+      return new URL(origin).host === host;
+    } catch {
+      return false;
+    }
+  }
+  return false;
 }
 
 function setSessionCookie(req: Request, res: Response, name: string, token: string, maxAgeMs: number): void {
@@ -519,7 +581,7 @@ function setSessionCookie(req: Request, res: Response, name: string, token: stri
     isHttps ? 'SameSite=None' : 'SameSite=Lax',
   ];
   if (isHttps) {
-    parts.push('Secure');
+    parts.push('Secure', 'Partitioned');
   }
   res.append('Set-Cookie', parts.join('; '));
 }
@@ -534,7 +596,7 @@ function clearSessionCookie(req: Request, res: Response, name: string): void {
     isHttps ? 'SameSite=None' : 'SameSite=Lax',
   ];
   if (isHttps) {
-    parts.push('Secure');
+    parts.push('Secure', 'Partitioned');
   }
   res.append('Set-Cookie', parts.join('; '));
 }
@@ -544,7 +606,10 @@ interface AuthedRequest extends Request {
 }
 
 function requireAuthUser(req: AuthedRequest, res: Response, next: NextFunction) {
-  const token = extractRequestToken(req, 'gsw_user_token');
+  const { token, viaCookie } = extractRequestToken(req, 'gsw_user_token');
+  if (viaCookie && !isCookieMutationAllowed(req)) {
+    return res.status(403).json({ error: 'Cross-site request blocked.' });
+  }
   const payload = verifyToken(token);
   if (!payload || payload.role !== 'user') {
     return res.status(401).json({ error: 'Please login to continue.' });
@@ -575,7 +640,10 @@ function requireActiveUser(req: AuthedRequest, res: Response, next: NextFunction
 }
 
 function requireAdminAuth(req: Request, res: Response, next: NextFunction) {
-  const token = extractRequestToken(req, 'gsw_admin_token');
+  const { token, viaCookie } = extractRequestToken(req, 'gsw_admin_token');
+  if (viaCookie && !isCookieMutationAllowed(req)) {
+    return res.status(403).json({ error: 'Cross-site request blocked.' });
+  }
   const payload = verifyToken(token);
   if (!payload || payload.role !== 'admin') {
     return res.status(401).json({ error: 'Admin authorization required.' });
@@ -606,74 +674,50 @@ const packingListSchema = {
     header: {
       type: Type.OBJECT,
       properties: {
-        buyer: { type: Type.STRING, description: 'Buyer or customer name, empty string if not found.' },
-        style: { type: Type.STRING, description: 'Style number or style name, empty string if not found.' },
-        po: { type: Type.STRING, description: 'PO number, empty string if not found.' },
-        order: { type: Type.STRING, description: 'Order number or order ref, empty string if not found.' },
-        shipQty: { type: Type.STRING, description: 'Total ship quantity or order quantity, empty string if not found.' },
-        color: { type: Type.STRING, description: 'Main color(s) listed in the header, empty string if not found.' },
+        buyer: { type: Type.STRING, description: 'Buyer or customer name, empty string "" if not found or unclear.' },
+        style: { type: Type.STRING, description: 'Style number or style name, empty string "" if not found or unclear.' },
+        po: { type: Type.STRING, description: 'PO number, empty string "" if not found or unclear.' },
+        order: { type: Type.STRING, description: 'Order number or order ref, empty string "" if not found or unclear.' },
+        shipQty: { type: Type.STRING, description: 'Total ship quantity or order quantity (digits only if possible), empty string "" if not found or unclear.' },
+        color: { type: Type.STRING, description: 'Main color(s) / colour listed in the header, empty string "" if not found or unclear.' },
+        date: { type: Type.STRING, description: 'Document date (prefer YYYY-MM-DD if clear, otherwise exact legible date text), empty string "" if not found or unclear.' },
+        ctnNo: { type: Type.STRING, description: 'Header CTN NO or carton range (e.g. "1-25"), empty string "" if not found or unclear.' },
       },
-      required: ['buyer', 'style', 'po', 'order', 'shipQty', 'color'],
+      required: ['buyer', 'style', 'po', 'order', 'shipQty', 'color', 'date', 'ctnNo'],
     },
     sizes: {
       type: Type.ARRAY,
       items: { type: Type.STRING },
       description:
-        'Exact list of garment size labels in column order as shown in the document (e.g. ["28","30","32","34","36","38"] or ["S","M","L"] or ["S","M","L","XL","XXL"]). Never invent sizes not present.',
-    },
-    sizeSummary: {
-      type: Type.OBJECT,
-      properties: {
-        qtyBySize: {
-          type: Type.ARRAY,
-          items: { type: Type.STRING },
-          description: 'Summary QTY per size matching the exact order and length of sizes array. Use "" if not explicitly shown.',
-        },
-        ctnBySize: {
-          type: Type.ARRAY,
-          items: { type: Type.STRING },
-          description: 'Summary CTN (carton count) per size matching the exact order and length of sizes array. Use "" if not explicitly shown.',
-        },
-      },
-      required: ['qtyBySize', 'ctnBySize'],
+        'Exact list of garment size column labels in left-to-right order as printed in the uploaded document (e.g. ["29","30","32","33","34","36","38","40","42"] or ["S","M","L","XL","XXL"]). NEVER convert numeric sizes to S/M/L or omit any size column.',
     },
     rows: {
       type: Type.ARRAY,
       items: {
         type: Type.OBJECT,
         properties: {
-          color: { type: Type.STRING, description: 'Color name/code for this row, or ""' },
           gw: { type: Type.STRING, description: 'Gross weight (G.W) for this row, or ""' },
           nw: { type: Type.STRING, description: 'Net weight (N.W) for this row, or ""' },
-          ctnNo: { type: Type.STRING, description: 'Carton number or range (e.g. "1-10"), or ""' },
+          ctnNo: { type: Type.STRING, description: 'CASE NO / CTN NO or range (e.g. "1-10", "11", "1~5"), or ""' },
           ctn: { type: Type.STRING, description: 'Number of cartons (CTN) in this row, or ""' },
           sizeQuantities: {
             type: Type.ARRAY,
             items: { type: Type.STRING },
-            description: 'Quantities for each size in the exact order and length of sizes array. Use "" if blank or zero-blank.',
+            description: 'Quantities for EVERY size in the exact order and length of the extracted sizes array. Output "" ONLY when a cell is blank/empty/dash or illegible.',
           },
           total: { type: Type.STRING, description: 'Row total quantity, or ""' },
         },
-        required: ['color', 'gw', 'nw', 'ctnNo', 'ctn', 'sizeQuantities', 'total'],
+        required: ['gw', 'nw', 'ctnNo', 'ctn', 'sizeQuantities', 'total'],
       },
       description: 'All individual line rows from the packing list table (excluding grand total summary rows).',
     },
-    totalRow: {
-      type: Type.OBJECT,
-      properties: {
-        gw: { type: Type.STRING },
-        nw: { type: Type.STRING },
-        ctn: { type: Type.STRING },
-        sizeQuantities: {
-          type: Type.ARRAY,
-          items: { type: Type.STRING },
-        },
-        total: { type: Type.STRING },
-      },
-      required: ['gw', 'nw', 'ctn', 'sizeQuantities', 'total'],
+    unclearFields: {
+      type: Type.ARRAY,
+      items: { type: Type.STRING },
+      description: 'Short labels of any header fields or table cells that were blurry, missing, smudged, or uncertain (e.g. "PO", "Date", "Row 2 G.W"). Empty array [] if everything was clearly legible.',
     },
   },
-  required: ['header', 'sizes', 'sizeSummary', 'rows', 'totalRow'],
+  required: ['header', 'sizes', 'rows', 'unclearFields'],
 };
 
 export function createApiApp(): express.Express {
@@ -812,6 +856,8 @@ export function createApiApp(): express.Express {
   });
 
   app.post('/api/auth/logout', (req, res) => {
+    const { token } = extractRequestToken(req, 'gsw_user_token');
+    revokeToken(token);
     clearSessionCookie(req, res, 'gsw_user_token');
     return res.json({ ok: true });
   });
@@ -943,8 +989,22 @@ export function createApiApp(): express.Express {
       return res.status(400).json({ error: 'কমপক্ষে ১টি স্টোর আইটেম থাকতে হবে।' });
     }
 
+    const rawSizeMapping =
+      req.body?.sizeMapping && typeof req.body.sizeMapping === 'object'
+        ? (req.body.sizeMapping as Record<string, unknown>)
+        : {};
+    const sizeMapping: Record<string, string> = {};
+    for (const [k, v] of Object.entries(rawSizeMapping)) {
+      const cleanK = k.trim();
+      const cleanV = typeof v === 'string' ? v.trim() : '';
+      if (cleanK && cleanV && Object.keys(sizeMapping).length < 40) {
+        sizeMapping[cleanK] = cleanV;
+      }
+    }
+
     const updated: UserTemplateSettings = {
       sizes,
+      ...(Object.keys(sizeMapping).length > 0 ? { sizeMapping } : {}),
       storeItems,
       updatedAtMs: Date.now(),
     };
@@ -1002,6 +1062,9 @@ export function createApiApp(): express.Express {
         ctnNo: '',
       },
       sizes: Array.isArray(body.sizes) && body.sizes.length > 0 ? body.sizes : ['S', 'M', 'L', 'XL', 'XXL'],
+      ...(Array.isArray(body.p1Sizes) && body.p1Sizes.length > 0
+        ? { p1Sizes: body.p1Sizes.map((s) => String(s).trim()).filter(Boolean) }
+        : {}),
       labels: body.labels!,
       rows1: Array.isArray(body.rows1) ? body.rows1 : [],
       rows2: Array.isArray(body.rows2) ? body.rows2 : [],
@@ -1166,6 +1229,8 @@ export function createApiApp(): express.Express {
   });
 
   app.post('/api/admin/logout', (req, res) => {
+    const { token } = extractRequestToken(req, 'gsw_admin_token');
+    revokeToken(token);
     clearSessionCookie(req, res, 'gsw_admin_token');
     return res.json({ ok: true });
   });
@@ -1343,6 +1408,14 @@ export function createApiApp(): express.Express {
       }
 
       const files = req.body?.files as UploadedFilePayload[] | undefined;
+      const rawTargetSizes = Array.isArray(req.body?.targetSizes)
+        ? (req.body.targetSizes as unknown[])
+            .map((s) => (typeof s === 'string' ? s.trim() : ''))
+            .filter(Boolean)
+        : [];
+      const targetSizes =
+        rawTargetSizes.length > 0 ? rawTargetSizes : ['S', 'M', 'L', 'XL', 'XXL'];
+
       if (!Array.isArray(files) || files.length === 0) {
         return res.status(400).json({ error: 'No files provided.' });
       }
@@ -1380,34 +1453,55 @@ export function createApiApp(): express.Express {
         });
       }
 
+      const fallbackSizesHint = targetSizes.join(', ');
       parts.push({
-        text: `Extract garment packing list header, size columns, and carton rows for PACKING-1. Return plain numeric strings without units or commas, or "" if blank. Exclude summary/total/mix rows.`,
+        text: `Extract garment packing list header and carton rows from all uploaded files.
+Rules:
+1. "sizes": EVERY size column header left-to-right (e.g. ["29","30","32","33","34","36","38","40","42"] or ["S","M","L","XL","XXL"]). Never force numeric sizes into [${fallbackSizesHint}].
+2. Multiple files: combine rows in reading order; deduplicate exact overlaps.
+3. "header": buyer, style, po, color, shipQty, date (YYYY-MM-DD if clear), ctnNo. "" if missing/unclear.
+4. "rows": each carton row's gw, nw, ctnNo (CASE/CTN NO), ctn (derive from ctnNo if missing), sizeQuantities (same order/length as "sizes"; "" only for blank/dash/unclear), total. Exclude grand total/summary rows.
+5. Per-carton qty: if cells show row totals while ctn > 1 (sum == total), divide by ctn if cleanly divisible.
+6. Plain numeric strings only (no units/commas). Never guess unclear values—put "" and list in unclearFields.`,
       });
 
-      const response = await getGeminiClient().models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: { parts },
-        config: {
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-          responseMimeType: 'application/json',
-          responseSchema: packingListSchema,
-        },
-      });
-
-      const rawText = (response.text ?? '').trim();
-      if (!rawText) {
-        return res.status(502).json({
-          error: 'Could not read packing list data from the uploaded file.',
+      const ai = getGeminiClient();
+      const callOcrModel = async (
+        model: string,
+        thinkingLevel: ThinkingLevel
+      ): Promise<Record<string, unknown>> => {
+        const response = await ai.models.generateContent({
+          model,
+          contents: { parts },
+          config: {
+            thinkingConfig: { thinkingLevel },
+            responseMimeType: 'application/json',
+            responseSchema: packingListSchema,
+          },
         });
+        const rawText = (response.text ?? '').trim();
+        if (!rawText) {
+          throw new Error('Empty OCR response');
+        }
+        const cleanedJson = rawText
+          .replace(/^```json\s*/i, '')
+          .replace(/^```\s*/i, '')
+          .replace(/```$/i, '')
+          .trim();
+        return JSON.parse(cleanedJson) as Record<string, unknown>;
+      };
+
+      let parsed: Record<string, unknown>;
+      try {
+        parsed = await callOcrModel('gemini-3.5-flash-lite', ThinkingLevel.MINIMAL);
+      } catch (primaryErr) {
+        console.warn(
+          'Primary fast OCR fallback to gemini-4-hydrogen:',
+          primaryErr instanceof Error ? primaryErr.message.slice(0, 120) : 'error'
+        );
+        parsed = await callOcrModel('gemini-4-hydrogen', ThinkingLevel.LOW);
       }
 
-      const cleanedJson = rawText
-        .replace(/^```json\s*/i, '')
-        .replace(/^```\s*/i, '')
-        .replace(/```$/i, '')
-        .trim();
-
-      const parsed = JSON.parse(cleanedJson);
       return res.json(parsed);
     } catch (err: unknown) {
       const rawMessage =

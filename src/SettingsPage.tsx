@@ -30,6 +30,15 @@ export default function SettingsPage({
 }) {
   const [sizes, setSizes] = useState<string[]>([...settings.sizes]);
   const [newSizeName, setNewSizeName] = useState('');
+  const [sizeMappingRows, setSizeMappingRows] = useState<Array<{ source: string; target: string }>>(
+    () =>
+      Object.entries(settings.sizeMapping ?? {}).map(([source, target]) => ({
+        source,
+        target,
+      }))
+  );
+  const [newMapSource, setNewMapSource] = useState('');
+  const [newMapTarget, setNewMapTarget] = useState(settings.sizes[0] || 'S');
   const [storeItems, setStoreItems] = useState<StoreItemTemplate[]>(
     settings.storeItems.map((i) => ({ ...i }))
   );
@@ -110,8 +119,41 @@ export default function SettingsPage({
     setFeedback(null);
   };
 
+  const handleAddSizeMapping = () => {
+    const cleanSource = newMapSource.trim();
+    const cleanTarget = newMapTarget.trim();
+    if (!cleanSource || !cleanTarget) {
+      setFeedback({ type: 'err', text: 'Original সাইজ এবং Target অ্যাপ সাইজ দিন।' });
+      return;
+    }
+    if (
+      sizeMappingRows.some((m) => m.source.toLowerCase() === cleanSource.toLowerCase())
+    ) {
+      setFeedback({
+        type: 'err',
+        text: `"${cleanSource}" সাইজের ম্যাপিং আগেই যোগ করা আছে।`,
+      });
+      return;
+    }
+    setSizeMappingRows((prev) => [...prev, { source: cleanSource, target: cleanTarget }]);
+    setNewMapSource('');
+    setFeedback(null);
+  };
+
+  const handleUpdateSizeMapping = (idx: number, target: string) => {
+    setSizeMappingRows((prev) =>
+      prev.map((row, i) => (i === idx ? { ...row, target } : row))
+    );
+  };
+
+  const handleDeleteSizeMapping = (idx: number) => {
+    setSizeMappingRows((prev) => prev.filter((_, i) => i !== idx));
+  };
+
   const handleResetDefault = () => {
     setSizes([...DEFAULT_SIZES_LIST]);
+    setSizeMappingRows([]);
+    setNewMapTarget(DEFAULT_SIZES_LIST[0] || 'S');
     setStoreItems(DEFAULT_STORE_ITEMS.map((item) => ({ ...item })));
     setFeedback({
       type: 'ok',
@@ -138,15 +180,28 @@ export default function SettingsPage({
       return;
     }
 
+    const cleanMapping: Record<string, string> = {};
+    for (const m of sizeMappingRows) {
+      const src = m.source.trim();
+      const tgt = m.target.trim();
+      if (src && tgt && cleanSizes.includes(tgt)) {
+        cleanMapping[src] = tgt;
+      }
+    }
+
     setSaving(true);
     setFeedback(null);
     try {
       await onSaveSettings({
         sizes: cleanSizes,
+        ...(Object.keys(cleanMapping).length > 0 ? { sizeMapping: cleanMapping } : {}),
         storeItems: cleanItems,
         updatedAtMs: Date.now(),
       });
       setSizes(cleanSizes);
+      setSizeMappingRows(
+        Object.entries(cleanMapping).map(([source, target]) => ({ source, target }))
+      );
       setStoreItems(cleanItems);
       setFeedback({
         type: 'ok',
@@ -259,6 +314,94 @@ export default function SettingsPage({
             >
               <Plus className="w-4 h-4" />
               Add Size
+            </button>
+          </div>
+        </section>
+
+        {/* 1B. Numeric / Image Size Mapping */}
+        <section className="bg-white border-2 border-slate-300 rounded-xl p-4 sm:p-5 shadow-sm space-y-3">
+          <div className="border-b border-slate-200 pb-2">
+            <h2 className="text-sm sm:text-base font-extrabold text-green-800">
+              1B. SIZE MAPPING (ছবির Numeric Size → App Size)
+            </h2>
+            <p className="text-xs font-semibold text-slate-600 mt-0.5">
+              ছবিতে 29, 30, 32, 33, 34, 36, 38, 40, 42 ইত্যাদি সাইজ থাকলে কোনটি S/M/L/XL/XXL কলামে বসবে তা এখানে সেট করুন। ম্যাপিং না থাকলে ছবি আপলোডে Original Numeric Size কলাম অটো তৈরি হবে।
+            </p>
+          </div>
+
+          {sizeMappingRows.length > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
+              {sizeMappingRows.map((row, idx) => (
+                <div
+                  key={`map-${idx}-${row.source}`}
+                  className="flex items-center gap-1.5 border border-slate-300 rounded-lg p-1.5 bg-slate-50"
+                >
+                  <span className="px-2.5 py-1.5 min-w-[54px] text-center font-mono-tabular font-extrabold text-xs bg-white border border-slate-300 rounded">
+                    {row.source}
+                  </span>
+                  <span className="text-xs font-extrabold text-slate-500">→</span>
+                  <select
+                    value={row.target}
+                    onChange={(e) => handleUpdateSizeMapping(idx, e.target.value)}
+                    className="flex-1 min-h-[34px] px-2 text-xs font-extrabold bg-white border border-slate-300 rounded outline-none"
+                  >
+                    {sizes
+                      .map((s) => s.trim())
+                      .filter(Boolean)
+                      .map((sz) => (
+                        <option key={`opt-${idx}-${sz}`} value={sz}>
+                          {sz}
+                        </option>
+                      ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteSizeMapping(idx)}
+                    className="min-w-[34px] min-h-[34px] flex items-center justify-center text-red-600 hover:bg-red-100 rounded transition-colors"
+                    title="Delete mapping"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="flex flex-wrap sm:flex-nowrap gap-2 pt-1">
+            <input
+              type="text"
+              value={newMapSource}
+              onChange={(e) => setNewMapSource(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  handleAddSizeMapping();
+                }
+              }}
+              placeholder="Image Size (যেমন: 29, 30, 32)"
+              className="flex-1 min-w-[140px] min-h-[42px] px-3 text-xs sm:text-sm font-semibold border border-slate-300 rounded-lg outline-none focus:border-green-700 bg-white"
+            />
+            <select
+              value={newMapTarget}
+              onChange={(e) => setNewMapTarget(e.target.value)}
+              className="min-h-[42px] px-3 text-xs font-extrabold bg-white border border-slate-300 rounded-lg outline-none"
+            >
+              {sizes
+                .map((s) => s.trim())
+                .filter(Boolean)
+                .map((sz) => (
+                  <option key={`new-map-${sz}`} value={sz}>
+                    {sz}
+                  </option>
+                ))}
+            </select>
+            <button
+              type="button"
+              onClick={handleAddSizeMapping}
+              className="min-h-[42px] px-4 bg-green-700 hover:bg-green-800 text-white text-xs sm:text-sm font-extrabold rounded-lg flex items-center gap-1.5 shrink-0"
+            >
+              <Plus className="w-4 h-4" />
+              Add Map
             </button>
           </div>
         </section>

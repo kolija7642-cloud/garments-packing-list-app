@@ -155,6 +155,8 @@ export default function App() {
     setPackingHistory([]);
     setStoreHistory([]);
     setMyPayments([]);
+    setPackingToOpen(null);
+    setStoreToOpen(null);
     setLockedReason(null);
     setActivePage('home');
   };
